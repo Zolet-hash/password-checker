@@ -1,4 +1,4 @@
-module github.com/zolet-hash/password-checker
+module github.com/Zolet-hash/password-checker
 
 go 1.25.3
 
