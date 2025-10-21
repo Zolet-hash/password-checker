@@ -1,11 +1,14 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/fatih/color"
 	"golang.org/x/term"
@@ -16,6 +19,16 @@ var commonPasswords = []string{
 	"123456", "password", "12345678", "qwerty", "abc123", "football",
 	"letmein", "welcome", "admin", "monkey", "login", "iloveyou", "P@ssw0rd",
 	"Pass@123", "Aa@123456", "Admin@123", "qwert123", "", "", "", "", "", "", "",
+}
+
+// json log structure
+type AuditLog struct {
+	Timestamp string  `json: "timestamp"`
+	Password  string  `json: "password"`
+	Strength  string  `json: "strength"`
+	Score     int     `json: "score"`
+	Entropy   float64 `json: "entropy_bits"`
+	Tips      string  `json: "tips"`
 }
 
 // checks if password is a known weak password
@@ -86,7 +99,6 @@ func evaluatePassword(password string) (string, int, float64, string) {
 
 	entropy := calculateEntropy(password)
 
-
 	if checkDictionary(password) {
 		return "WEAK (common password)", score, entropy, "avoid using common passwords"
 	}
@@ -99,6 +111,31 @@ func evaluatePassword(password string) (string, int, float64, string) {
 	default:
 		return "STRONG", score, entropy, ""
 	}
+}
+
+func saveAuditLog(log AuditLog) {
+	dir := "logs"
+	filePath := filepath.Join(dir, "password_Audit.json")
+
+	//create dir if not exist
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		os.Mkdir(dir, 0755)
+	}
+
+	var logs []AuditLog
+
+	//read existing log if file exists
+	if data, err := os.ReadFile(filePath); err == nil && len(data) > 0 {
+		_ = json.Unmarshal(data, &logs)
+	}
+
+	//eppend new entry
+	logs = append(logs, log)
+
+	//write back to file
+	file, _ := json.MarshalIndent(logs, "", " ")
+	os.WriteFile(filePath, file, 0644)
+
 }
 
 func main() {
@@ -132,4 +169,16 @@ func main() {
 		color.Green("Password Strength: %s | Score: %d/5 ✅ | Entropy: %.2f bits", strength, score, entropy)
 		color.Cyan("🎉 Excellent! Your password is very strong.")
 	}
+
+	// Save audit log
+	saveAuditLog(AuditLog{
+		Timestamp: time.Now().Format(time.RFC3339),
+		Password:  strings.Repeat("*", len(password)), // hide actual password
+		Strength:  strength,
+		Score:     score,
+		Entropy:   entropy,
+		Tips:      tips,
+	})
+
+	color.Cyan("📝 Result saved to logs/password_audit.json")
 }
